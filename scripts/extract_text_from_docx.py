@@ -60,7 +60,13 @@ def para_to_md(p, rels):
         return ""
 
     # Clean up adjacent bold/italic spans like **foo****bar** -> **foobar**
-    line = line.replace("****", "").replace("** **", " ").replace("**", "**")
+    line = line.replace("****", "").replace("** **", " ")
+
+    # May take multiple passes
+    prev = None
+    while line != prev:
+        prev = line
+        line = re.sub(r'\*([^*]+?)\*(\s?)\*([^*]+?)\*', r'*\1\2\3*', line)
 
     # Detect titles by font size (Word uses half-points: 28 = 14pt)
     sizes = [int(sz.get(f"{{{NS['w']}}}val", 0)) for sz in p.findall(".//w:sz", NS)]
@@ -118,6 +124,27 @@ def write_frontmatter(title, date, edition_dir):
         ))
 
 
+def phone_links(texts):
+    return [
+        re.sub(r'(\D)(\d{3}-\d{3}-\d{4})(\D)', r'\1<a href="tel:\2">\2</a>\3', text)
+        for text in texts
+    ]
+
+
+def minimize_links(texts):
+    return [
+        re.sub(r'\[https?://(?P<link>[^\]]+)\]\(http', r'[\g<link>](http', text)
+        for text in texts
+    ]
+
+
+def fix_non_breaking_space(texts):
+    return [
+        text.replace(' ', ' ')
+        for text in texts
+    ]
+
+
 def parse_args(args=None):
     """Parse sys.args or a passed array of args, return argparse namespace"""
     parser = argparse.ArgumentParser()
@@ -138,6 +165,9 @@ def main(docx_path, edition):
     date = utils.parse_date(edition)
     edition_dir = utils.ensure_edition_dir(edition)
     titles, article_text = extract_from_docx(docx_path)
+    article_text = phone_links(article_text)
+    article_text = minimize_links(article_text)
+    article_text = fix_non_breaking_space(article_text)
 
     utils.add_index(date, edition_dir)
     for title in titles:
